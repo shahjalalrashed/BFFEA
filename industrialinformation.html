@@ -4,108 +4,76 @@
     <meta charset="utf-8">
     <title>DevTools detection demo</title>
     <script>
-        (function () {
-            const ACTION = 'block';
-            const REDIRECT_URL = 'about:blank';
-            const POLL_INTERVAL = 400;
+    (function () {
+        const ACTION = 'block';
+        const REDIRECT_URL = 'about:blank';
+        const POLL_INTERVAL = 400;
 
-            function detectByConsoleGetter() {
-                try {
-                    let detected = false;
-                    const probe = {};
-                    Object.defineProperty(probe, 'isOpen', {
-                        get: function () { detected = true; return '1'; }
-                    });
-                    console.log('%c', probe);
-                    return detected;
-                } catch (e) { return false; }
+        function detectByConsoleGetter() {
+            try {
+                let detected = false;
+                const probe = {};
+                Object.defineProperty(probe, 'isOpen', {
+                    get: function () { detected = true; return '1'; }
+                });
+                console.log('%c', probe);
+                return detected;
+            } catch (e) { return false; }
+        }
+
+        function detectByDevtoolsTiming() {
+            try {
+                const t0 = performance.now();
+                debugger;
+                const t1 = performance.now();
+                return (t1 - t0) > 120;
+            } catch (e) { return false; }
+        }
+
+        function isDevToolsOpen() {
+            return detectByConsoleGetter() || detectByDevtoolsTiming();
+        }
+
+        function neutralizePage() {
+            try {
+                document.documentElement.innerHTML =
+                    '<body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;">' +
+                    '<div style="text-align:center">' +
+                    '<h2 style="margin:0 0 8px">Access blocked</h2>' +
+                    '<div style="color:#666">DevTools detected</div>' +
+                    '</div></body>';
+            } catch (e) { }
+
+            try {
+                window.eval = function () { throw new Error('disabled'); };
+                window.Function = function () { throw new Error('disabled'); };
+                window.fetch = function () { return Promise.reject(new Error('disabled')); };
+                window.XMLHttpRequest = function () { throw new Error('disabled'); };
+                try { Object.freeze(window.eval); Object.freeze(window.Function); } catch (e) { }
+            } catch (e) { }
+        }
+
+        if (isDevToolsOpen()) {
+            if (ACTION === 'redirect') window.location.replace(REDIRECT_URL);
+            else if (ACTION === 'block') {
+                neutralizePage();
+                throw new Error('DevTools detected — execution halted');
             }
+        }
 
-            function detectBySizeChange() {
-                try {
-                    const wDiff = Math.abs(window.outerWidth - window.innerWidth);
-                    const hDiff = Math.abs(window.outerHeight - window.innerHeight);
-                    return (wDiff > 160 || hDiff > 160);
-                } catch (e) { return false; }
-            }
-
-            function detectByDevtoolsTiming() {
-                try {
-                    const t0 = performance.now();
-                    debugger;
-                    const t1 = performance.now();
-                    return (t1 - t0) > 120;
-                } catch (e) { return false; }
-            }
-
-            function detectByViewportProbe() {
-                try {
-                    const el = document.createElement('div');
-                    el.style.position = 'fixed';
-                    el.style.top = '0';
-                    el.style.left = '0';
-                    el.style.width = '100vw';
-                    el.style.height = '100vh';
-                    el.style.pointerEvents = 'none';
-                    el.style.opacity = '0';
-                    document.documentElement.appendChild(el);
-                    const rect = el.getBoundingClientRect();
-                    document.documentElement.removeChild(el);
-                    return (rect.width < Math.max(300, window.screen.availWidth * 0.7) ||
-                        rect.height < Math.max(300, window.screen.availHeight * 0.7));
-                } catch (e) { return false; }
-            }
-
-            function isDevToolsOpen() {
-                try {
-                    if (detectByConsoleGetter()) return true;
-                    if (detectBySizeChange()) return true;
-                    if (detectByDevtoolsTiming()) return true;
-                    if (detectByViewportProbe()) return true;
-                } catch (e) { }
-                return false;
-            }
-
-            function neutralizePage() {
-                try {
-                    document.documentElement.innerHTML =
-                        '<body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;">' +
-                        '<div style="text-align:center">' +
-                        '<h2 style="margin:0 0 8px">Access blocked</h2>' +
-                        '<div style="color:#666">DevTools detected</div>' +
-                        '</div></body>';
-                } catch (e) { }
-
-                try {
-                    window.eval = function () { throw new Error('disabled'); };
-                    window.Function = function () { throw new Error('disabled'); };
-                    window.fetch = function () { return Promise.reject(new Error('disabled')); };
-                    window.XMLHttpRequest = function () { throw new Error('disabled'); };
-                    try { Object.freeze(window.eval); Object.freeze(window.Function); } catch (e) { }
-                } catch (e) { }
-            }
-
-            if (isDevToolsOpen()) {
-                if (ACTION === 'redirect') window.location.replace(REDIRECT_URL);
-                else if (ACTION === 'block') {
-                    neutralizePage();
-                    throw new Error('DevTools detected — execution halted');
+        const monitor = setInterval(() => {
+            try {
+                if (isDevToolsOpen()) {
+                    clearInterval(monitor);
+                    if (ACTION === 'redirect') window.location.replace(REDIRECT_URL);
+                    else if (ACTION === 'block') neutralizePage();
                 }
-            }
+            } catch (e) { }
+        }, POLL_INTERVAL);
 
-            const monitor = setInterval(() => {
-                try {
-                    if (isDevToolsOpen()) {
-                        clearInterval(monitor);
-                        if (ACTION === 'redirect') window.location.replace(REDIRECT_URL);
-                        else if (ACTION === 'block') neutralizePage();
-                    }
-                } catch (e) { }
-            }, POLL_INTERVAL);
-
-            window.__detectDevtoolsStopMonitor = () => clearInterval(monitor);
-        })();
-    </script>
+        window.__detectDevtoolsStopMonitor = () => clearInterval(monitor);
+    })();
+</script>
 
 </head>
 <body>
@@ -114,3 +82,4 @@
 
 </body>
 </html>
+
